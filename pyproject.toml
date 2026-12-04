@@ -39,6 +39,7 @@ dependencies = [
     "scoringrules>=0.11.0",
     "seaborn>=0.13.2",
     "simpsom-dask>=1.0.3",
+    "skyborn>=0.5.1",
     "tqdm>=4.67.3",
     "xarray>=2026.4.0",
     "zarr>=3.2.1",
