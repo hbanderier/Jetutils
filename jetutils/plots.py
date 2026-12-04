@@ -32,7 +32,7 @@ from matplotlib.colors import (
     hsv_to_rgb,
     rgb_to_hsv,
     to_hex,
-    to_rgb,
+    to_rgb, hex2color,
 )
 from matplotlib.dates import DateFormatter, MonthLocator
 from matplotlib.figure import Figure, SubFigure
@@ -115,14 +115,14 @@ COLORS = np.asarray(
 )
 
 GRAMS_COLORS = [
-    (128,128,128),
-    (75,   0,130),
-    (255,  0,  0),
-    (255,140,  0),
-    (255,215,  0),
-    (154,205, 50),
-    (  0,100,  0),
-    (  0,  0,255),
+    (128, 128, 128),
+    (75, 0, 130),
+    (255, 0, 0),
+    (255, 140, 0),
+    (255, 215, 0),
+    (154, 205, 50),
+    (0, 100, 0),
+    (0, 0, 255),
 ]
 GRAMS_COLORS = [np.asarray(color) / 255 for color in GRAMS_COLORS]
 
@@ -411,7 +411,7 @@ def setup_lon_lat(
         except AttributeError:
             print("Either provide lon / lat or make to_plot items dataArrays")
             raise
-    return to_plot, lon, lat 
+    return to_plot, lon, lat
 
 
 def to_prettier_order(n: int | np.ndarray, width: int = 6, height: int = 4):
@@ -490,9 +490,7 @@ class Clusterplot:
         for ax in self.axes:
             if coastline:
                 ax.add_feature(COASTLINE)
-            ax.set_extent(
-                [self.minlon, self.maxlon, self.minlat, self.maxlat]
-            )
+            ax.set_extent([self.minlon, self.maxlon, self.minlat, self.maxlat])
             ax.set_ylim(self.minlat, self.maxlat)
             if self.lambert_projection:
                 ax.set_boundary(self.boundary)
@@ -736,9 +734,7 @@ class Clusterplot:
             if self.lambert_projection and self.boundary is not None:
                 ax.set_boundary(
                     self.boundary,
-                    transform=ccrs.PlateCarree(
-                        central_longitude=0
-                    ),
+                    transform=ccrs.PlateCarree(central_longitude=0),
                 )
 
         if titles is not None:
@@ -801,7 +797,7 @@ class Clusterplot:
                 edgecolor=color,
                 hatch_linewidth=linewidth,
                 linewidth=0.0,
-                transform=ccrs.PlateCarree(self.central_longitude)
+                transform=ccrs.PlateCarree(self.central_longitude),
             )
 
             # cs.set_edgecolor(color)
@@ -943,6 +939,8 @@ class Clusterplot:
 
 
 P = ParamSpec("P")
+
+
 def clear(func: Callable[P, Figure]) -> Callable[P, None | Figure]:
     @wraps(func)
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> None | Figure:
@@ -957,7 +955,33 @@ def clear(func: Callable[P, Figure]) -> Callable[P, None | Figure]:
             clear_output()
             return
         return fig
+
     return wrapper
+
+
+def common_title(
+    varname,
+    pre_factor: float = 1.0,
+):
+    if "-" in varname:
+        varname, where = varname.split("-")
+        where = f", {where}"
+    else:
+        varname = varname
+        where = ""
+    factor = FACTORS.get(varname, 1)
+    factor = factor * pre_factor
+    if factor == 1:
+        factor_str = ""
+    elif factor < 0:
+        factor_str = r"$- 10^{" + f"{int(np.log10(np.abs(factor)))}" + r"}$"
+    else:
+        factor_str = r"$10^{" + f"{int(np.log10(np.abs(factor)))}" + r"}$"
+    unit = UNITS.get(varname, "~")
+    if unit != "~" and factor_str != "":
+        factor_str = factor_str + r"$\cdot$"
+    title = f"{PRETTIER_VARNAME.get(varname, varname)}{where} [{factor_str}{unit}]"
+    return factor, title
 
 
 @clear
@@ -997,23 +1021,12 @@ def plot_trends(
 
     for letter, varname, ax in zip(ascii_lowercase, data_vars, axes):
         dji = varname == "double_jet_index"
-        factor = FACTORS.get(varname, 1)
-        if factor == 1:
-            factor_str = ""
-        else:
-            factor_str = str(int(np.log10(factor)))
-            factor_str = r"$10^{" + factor_str + r"} \cdot $"
         if varname in ["mean_lev"]:
             ax.invert_yaxis()
+        factor, title = common_title(varname)
         if numbering:
-            ax.set_title(
-                f"{letter}) {PRETTIER_VARNAME.get(varname, varname)} [{factor_str}{UNITS.get(varname, '~')}]"
-            )
-        else:
-            ax.set_title(
-                f"{PRETTIER_VARNAME.get(varname, varname)} [{factor_str}{UNITS.get(varname, '~')}]"
-            )
-
+            title = f"{letter}) {title}"
+        ax.set_title(title)
         for j_, jet in enumerate(["STJ", "EDJ"]):
             j = 1 - j_
             filter_ = (pl.col("jet") == jet, pl.col("sample_index") == n_bootstraps)
@@ -1025,16 +1038,6 @@ def plot_trends(
             color = "black" if dji else COLORS[2 - j_]
             ls = "dashed" if p < 0.05 else "dotted"
             label = f"{p_to_tex(c1, c0, True)}, $p={p:.2f}$"
-            # if c1 is not None:
-            #     if dji:
-            #         label = f"{p_to_tex(c1, c0, True)}, $p={p:.2f}$"
-            #     else:
-            #         label = f"{jet}, {p_to_tex(c1, c0, True)}, $p={p:.2f}$"
-            # else:
-            #     if dji:
-            #         label = ""
-            #     else:
-            #         label = f"{jet}"
             ax.plot(x, this_da.to_numpy() / factor, lw=2, color=color)
             ax.plot(
                 x,
@@ -1044,8 +1047,6 @@ def plot_trends(
                 ls=ls,
                 label=label,
             )
-            # ax.yaxis.set_major_formatter(ScalarFormatter(useMathText=True))
-            # ax.ticklabel_format(style="sci", axis="y", scilimits=(0,2))
             if dji:
                 break
         ax.legend(
@@ -1108,14 +1109,18 @@ def plot_seasonal(
         ]
     ).sort("dayofyear", "jet", descending=[False, True])
     means = _squarify(means)
-    means = periodic_rolling_pl(means, 15, [pl.col(var).mean() for var in data_vars], group_by=["jet"])
+    means = periodic_rolling_pl(
+        means, 15, [pl.col(var).mean() for var in data_vars], group_by=["jet"]
+    )
 
     x = means["dayofyear"].unique()
     medians = gb.agg([pl.col(col).median() for col in data_vars]).sort(
         "dayofyear", "jet", descending=[False, True]
     )
     medians = _squarify(medians)
-    medians = periodic_rolling_pl(medians, 15, [pl.col(var).mean() for var in data_vars], group_by=["jet"])
+    medians = periodic_rolling_pl(
+        medians, 15, [pl.col(var).mean() for var in data_vars], group_by=["jet"]
+    )
     q025 = _squarify(
         gb.quantile(0.25).sort("dayofyear", "jet", descending=[False, True])
     )
@@ -1128,22 +1133,12 @@ def plot_seasonal(
         color_order = [2, 1]
     for letter, varname, ax in zip(ascii_lowercase, data_vars, axes.ravel()):
         dji = varname == "double_jet_index"
-        factor = FACTORS.get(varname, 1)
-        if factor == 1:
-            factor_str = ""
-        else:
-            factor_str = str(int(np.log10(factor)))
-            factor_str = r"$10^{" + factor_str + r"} \cdot $"
         if varname in ["mean_lev"]:
             ax.invert_yaxis()
+        factor, title = common_title(varname)
         if numbering:
-            ax.set_title(
-                f"{letter}) {PRETTIER_VARNAME.get(varname, varname)} [{factor_str}{UNITS.get(varname, '~')}]"
-            )
-        else:
-            ax.set_title(
-                f"{PRETTIER_VARNAME.get(varname, varname)} [{factor_str}{UNITS.get(varname, '~')}]"
-            )
+            title = f"{letter}) {title}"
+        ax.set_title(title)
         ys = means[varname].to_numpy().reshape(366, njets)
         qs = np.stack(
             [
@@ -1279,7 +1274,13 @@ def dayofyear_trends(
     if member:
         agg1 = [pl.col(data_var).mean() for data_var in data_vars]
         agg2 = [
-            (0.1 - 0.1 * (pl.col(data_var).mean().abs() > (1 * pl.col(data_var).std())).cast(pl.Float32())).alias(data_var)
+            (
+                0.1
+                - 0.1
+                * (pl.col(data_var).mean().abs() > (1 * pl.col(data_var).std())).cast(
+                    pl.Float32()
+                )
+            ).alias(data_var)
             for data_var in data_vars
         ]
         pvals = slopes.group_by(["hourofyear", "jet"], maintain_order=True).agg(*agg2)
@@ -1337,21 +1338,10 @@ def plot_dayofyear_trends(
 
     for letter, varname, ax in zip(ascii_lowercase, data_vars, axes.ravel()):
         dji = varname == "double_jet_index"
-        factor = FACTORS.get(varname, 1)
-        factor = factor / 100
-        if factor == 1:
-            factor_str = ""
-        else:
-            factor_str = str(int(np.log10(factor)))
-            factor_str = r"$10^{" + factor_str + r"} \cdot $"
+        factor, title = common_title(varname, pre_factor=0.01)
         if numbering:
-            ax.set_title(
-                f"{letter}) {PRETTIER_VARNAME.get(varname, varname)}, [{factor_str}{UNITS.get(varname, '1')}/year]"
-            )
-        else:
-            ax.set_title(
-                f"{PRETTIER_VARNAME.get(varname, varname)}, [{factor_str}{UNITS.get(varname, '1')}/year]"
-            )
+            title = f"{letter}) {title}"
+        ax.set_title(title)
         if varname in ["mean_lev"]:
             ax.invert_yaxis()
         for i, jet in enumerate(["STJ", "EDJ"]):
@@ -1412,39 +1402,51 @@ def plot_seasonal_diff(
     index_columns_2 = get_index_columns(props2, ["member", "jet", "time"])
     index_columns_no_time_2 = get_index_columns(props2, ["member", "jet"])
     index_columns_both = list(set(index_columns_1).union(index_columns_2))
-    p1 = (
-        props1
-        .group_by(*index_columns_no_time_1, dayofyear=pl.col("time").dt.ordinal_day())
-        .agg(cs.numeric().mean().cast(pl.Float32()))
-    )
-    p2 = (
-        props2
-        .group_by(*index_columns_no_time_2, dayofyear=pl.col("time").dt.ordinal_day())
-        .agg(cs.numeric().mean().cast(pl.Float32()))
-    )
+    p1 = props1.group_by(
+        *index_columns_no_time_1, dayofyear=pl.col("time").dt.ordinal_day()
+    ).agg(cs.numeric().mean().cast(pl.Float32()))
+    p2 = props2.group_by(
+        *index_columns_no_time_2, dayofyear=pl.col("time").dt.ordinal_day()
+    ).agg(cs.numeric().mean().cast(pl.Float32()))
     aggs = [
-        (pl.col(f"{col}_other") - pl.col(col)).alias(col) / init_factor 
+        (pl.col(f"{col}_other") - pl.col(col)).alias(col) / init_factor
         for col in data_vars
     ]
-    diffs = (
-        p1
-        .join(p2, on=["dayofyear", "jet"], suffix="_other")
-        .select("jet", "dayofyear", *aggs)
+    diffs = p1.join(p2, on=["dayofyear", "jet"], suffix="_other").select(
+        "jet", "dayofyear", *aggs
     )
     member = ["member"] if "member" in index_columns_1 else []
     if "member" in index_columns_2:
         member.append("member_other")
-    
-    means = diffs.group_by("jet", "dayofyear").agg(cs.exclude(*member).mean()).sort("jet", "dayofyear")
-    q1 = diffs.group_by("jet", "dayofyear").agg(cs.exclude(*member).quantile(0.2)).sort("jet", "dayofyear")
-    q2 = diffs.group_by("jet", "dayofyear").agg(cs.exclude(*member).quantile(0.8)).sort("jet", "dayofyear")
-    
-    means = periodic_rolling_pl(means, 15, [pl.col(col).mean() for col in data_vars], group_by=["jet"])
-    q1 = periodic_rolling_pl(q1, 15, [pl.col(col).mean() for col in data_vars], group_by=["jet"])
-    q2 = periodic_rolling_pl(q2, 15, [pl.col(col).mean() for col in data_vars], group_by=["jet"])
-    
+
+    means = (
+        diffs.group_by("jet", "dayofyear")
+        .agg(cs.exclude(*member).mean())
+        .sort("jet", "dayofyear")
+    )
+    q1 = (
+        diffs.group_by("jet", "dayofyear")
+        .agg(cs.exclude(*member).quantile(0.2))
+        .sort("jet", "dayofyear")
+    )
+    q2 = (
+        diffs.group_by("jet", "dayofyear")
+        .agg(cs.exclude(*member).quantile(0.8))
+        .sort("jet", "dayofyear")
+    )
+
+    means = periodic_rolling_pl(
+        means, 15, [pl.col(col).mean() for col in data_vars], group_by=["jet"]
+    )
+    q1 = periodic_rolling_pl(
+        q1, 15, [pl.col(col).mean() for col in data_vars], group_by=["jet"]
+    )
+    q2 = periodic_rolling_pl(
+        q2, 15, [pl.col(col).mean() for col in data_vars], group_by=["jet"]
+    )
+
     init_factor_rounded = 10 ** np.round(np.log10(init_factor))
-    
+
     fig, axes = plt.subplots(
         nrows,
         ncols,
@@ -1456,21 +1458,10 @@ def plot_seasonal_diff(
 
     for letter, varname, ax in zip(ascii_lowercase, data_vars, axes.ravel()):
         dji = varname == "double_jet_index"
-        factor = FACTORS.get(varname, 1)
-        factor = factor / init_factor_rounded
-        if factor == 1:
-            factor_str = ""
-        else:
-            factor_str = str(int(np.log10(factor)))
-            factor_str = r"$10^{" + factor_str + r"} \cdot $"
+        factor, title = common_title(varname, pre_factor=1 / init_factor_rounded)
         if numbering:
-            ax.set_title(
-                f"{letter}) {PRETTIER_VARNAME.get(varname, varname)}, [{factor_str}{UNITS.get(varname, '1')}{unit_suffix}]"
-            )
-        else:
-            ax.set_title(
-                f"{PRETTIER_VARNAME.get(varname, varname)}, [{factor_str}{UNITS.get(varname, '1')}{unit_suffix}]"
-            )
+            title = f"{letter}) {title}"
+        ax.set_title(title)
         if varname in ["mean_lev"]:
             ax.invert_yaxis()
         for i, jet in enumerate(["STJ", "EDJ"]):
@@ -1532,7 +1523,7 @@ def props_vs_quantiles(
 
     relative_time = (pl.col("time") - pl.col("time").first()).over("spell")
     relative_index = (relative_time / datetime.timedelta(hours=6)).cast(pl.Float64())
-    
+
     summary_comp = summary_comp.filter(
         pl.col("time")
         .is_in(pl.lit(season.implode().first(), pl.List(pl.Datetime("ms"))))
@@ -1597,14 +1588,18 @@ def props_vs_quantiles(
             for var in data_vars
         }
     )
-    
+
     if n_row is None:
         n_row = int(ceil(len(data_vars) / n_col))
     total_width = col_width * n_col
     total_height = row_height * n_row
 
     fig, axes = plt.subplots(
-        n_row * (1 + int(one_ax_each)), n_col, sharex="all", constrained_layout=True, figsize=(total_width, total_height)
+        n_row * (1 + int(one_ax_each)),
+        n_col,
+        sharex="all",
+        constrained_layout=True,
+        figsize=(total_width, total_height),
     )
 
     for j, jet in enumerate(["STJ", "EDJ"]):
@@ -1613,42 +1608,22 @@ def props_vs_quantiles(
         x = hoho_["catd"].to_numpy()
         color = COLORS[1] if jet == "EDJ" else COLORS[2]
         means = (
-            summary_comp
-            .join(props_as_df, on=["time", "jet ID"])
+            summary_comp.join(props_as_df, on=["time", "jet ID"])
             .filter(pl.col("jet") == jet)
-            .select(
-                [pl.mean(col) for col in data_vars if col in props_as_df.columns]
-            )
+            .select([pl.mean(col) for col in data_vars if col in props_as_df.columns])
         )
 
-        for i, letter, var in zip(range(len(data_vars)), ascii_lowercase + ascii_uppercase, data_vars):
+        for i, letter, var in zip(
+            range(len(data_vars)), ascii_lowercase + ascii_uppercase, data_vars
+        ):
             row_index = i % n_col
             col_index = (i // n_col) * 2 + j if one_ax_each else i // n_col
             ax = axes[col_index, row_index]
-            if "-" in var:
-                var_, where = var.split("-")
-                where = f", {where}"
-            else:
-                var_ = var
-                where = ""
-            factor = FACTORS.get(var_, 1)
-            if factor == 1:
-                factor_str = ""
-            elif factor < 0:
-                factor_str = r"$- 10^{" + f"{int(np.log10(np.abs(factor)))}" + r"} $"
-            else:
-                factor_str = r"$10^{" + f"{int(np.log10(np.abs(factor)))}" + r"} $"
-            unit = UNITS.get(var_, '~')
-            if unit != "~" and factor_str != "":
-                factor_str = factor_str + r"$\cdot$"
-            if numbering and jet and j == 0:
-                ax.set_title(
-                    f"{letter}) {PRETTIER_VARNAME.get(var_, var_)}{where} [{factor_str}{unit}]"
-                )
-            elif j == 0:
-                ax.set_title(
-                    f"{PRETTIER_VARNAME.get(var_, var_)}{where} [{factor_str}{unit}]"
-                )
+            factor, title = common_title(var)
+            if numbering:
+                title = f"{letter}) {title}"
+            if j == 0:
+                ax.set_title(title)
             try:
                 bottom = means[var].item() / factor
             except ColumnNotFoundError:
@@ -1656,9 +1631,27 @@ def props_vs_quantiles(
             y = hoho_[var].to_numpy() / factor
             p = pvals_[var].to_numpy() / factor
             f = p < 0.05
-            
-            ax.bar(x, y - bottom, bottom=bottom, facecolor="none", edgecolor=color, linewidth=1, width=0.1, alpha=0.9)
-            ax.bar(np.where(f, x, np.nan), np.where(f, y, np.nan) - bottom, bottom=bottom, facecolor=color, edgecolor="white", linewidth=1, width=0.1, alpha=0.9)
+
+            ax.bar(
+                x,
+                y - bottom,
+                bottom=bottom,
+                facecolor="none",
+                edgecolor=color,
+                linewidth=1,
+                width=0.1,
+                alpha=0.9,
+            )
+            ax.bar(
+                np.where(f, x, np.nan),
+                np.where(f, y, np.nan) - bottom,
+                bottom=bottom,
+                facecolor=color,
+                edgecolor="white",
+                linewidth=1,
+                width=0.1,
+                alpha=0.9,
+            )
             ax.axhline(bottom, color=COLORS[3], ls="dashed", lw=1)
             if i >= (n_row - 1) * n_col and j == 1:
                 ax.set_xlabel("Persistence")
@@ -1688,17 +1681,26 @@ def props_vs_quantiles_bw(
     save: bool = False,
     clear: bool = True,
 ) -> Figure:
-    
+
     qs = np.linspace(0, 1.0, n_catd + 1).tolist()
     dq = qs[1] - qs[0]
     labels = [f"{float((q + dq / 2)):.3f}" for q in qs]
 
     def quantile_func_(col):
         by = pl.col(col)
-        filter_ = by.qcut(qs[1:-1], labels=labels[:-1], allow_duplicates=True).cast(pl.String()).cast(pl.Float32())
+        filter_ = (
+            by.qcut(qs[1:-1], labels=labels[:-1], allow_duplicates=True)
+            .cast(pl.String())
+            .cast(pl.Float32())
+        )
         return filter_
 
-    catd_index = pl.Series("catd", labels[:-1]).cast(pl.Float32()).to_frame().with_row_index("catd_index")
+    catd_index = (
+        pl.Series("catd", labels[:-1])
+        .cast(pl.Float32())
+        .to_frame()
+        .with_row_index("catd_index")
+    )
     relative_time = (pl.col("time") - pl.col("time").first()).over("spell")
     relative_index = (relative_time / datetime.timedelta(hours=6)).cast(pl.Float64())
 
@@ -1715,8 +1717,7 @@ def props_vs_quantiles_bw(
         len=pl.len().over("spell"),
     )
     mean_pers = (
-        summary_comp
-        .group_by("spell")
+        summary_comp.group_by("spell")
         .agg(pl.col("slowness_sum").first())
         .select(pl.col("slowness_sum").mean())
         .item()
@@ -1731,17 +1732,15 @@ def props_vs_quantiles_bw(
     )
     huh = bs_times.join(props_as_df, on=["time", "jet ID"])
     huh = huh.with_columns(
-        cs.contains("APVO", "CPVO", "SAPVS", "TAPVS", "TCPVS", "SCPVS", "AAVO", "CAVO", "DPVO").mean().over("spell", "sample_index")
-    )        
-    keep = ["sample_index", "jet ID", "jet", "spell", "slowness_sum", "relative_index"]
-    aggs = {
-        data_var: quantile_func_(data_var)
-        for data_var in data_vars
-    }
-    huh = huh.select(
-        *keep,
-        **aggs
+        cs.contains(
+            "APVO", "CPVO", "SAPVS", "TAPVS", "TCPVS", "SCPVS", "AAVO", "CAVO", "DPVO"
+        )
+        .mean()
+        .over("spell", "sample_index")
     )
+    keep = ["sample_index", "jet ID", "jet", "spell", "slowness_sum", "relative_index"]
+    aggs = {data_var: quantile_func_(data_var) for data_var in data_vars}
+    huh = huh.select(*keep, **aggs)
 
     indexer = pl.DataFrame({"dummy": 1})
     for series in [huh["sample_index"], huh["jet"], catd_index["catd_index"]]:
@@ -1751,11 +1750,8 @@ def props_vs_quantiles_bw(
 
     for var in data_vars:
         this_one = (
-            huh
-            .group_by("sample_index", "jet", var)
-            .agg(
-                pl.col("slowness_sum").mean()
-            )
+            huh.group_by("sample_index", "jet", var)
+            .agg(pl.col("slowness_sum").mean())
             .join(catd_index, left_on=var, right_on="catd")
             .drop(var)
             .rename({"slowness_sum": var})
@@ -1779,14 +1775,19 @@ def props_vs_quantiles_bw(
             for var in data_vars
         }
     )
-    
+
     if n_row is None:
         n_row = int(ceil(len(data_vars) / n_col))
     total_width = col_width * n_col
     total_height = row_height * n_row
 
     fig, axes = plt.subplots(
-        n_row * 2, n_col, sharex="all", sharey="all", constrained_layout=True, figsize=(total_width, total_height)
+        n_row * 2,
+        n_col,
+        sharex="all",
+        sharey="all",
+        constrained_layout=True,
+        figsize=(total_width, total_height),
     )
 
     for j, jet in enumerate(["STJ", "EDJ"]):
@@ -1795,7 +1796,9 @@ def props_vs_quantiles_bw(
         x = hoho_["catd"].to_numpy()
         color = COLORS[1] if jet == "EDJ" else COLORS[2]
 
-        for i, letter, var in zip(range(len(data_vars)), ascii_lowercase + ascii_uppercase, data_vars):
+        for i, letter, var in zip(
+            range(len(data_vars)), ascii_lowercase + ascii_uppercase, data_vars
+        ):
             row_index = i % n_col
             col_index = (i // n_col) * 2 + j
             ax = axes[col_index, row_index]
@@ -1806,19 +1809,33 @@ def props_vs_quantiles_bw(
                 var_ = var
                 where = ""
             if numbering and jet and j == 0:
-                ax.set_title(
-                    f"{letter}) {PRETTIER_VARNAME.get(var_, var_)}{where}"
-                )
+                ax.set_title(f"{letter}) {PRETTIER_VARNAME.get(var_, var_)}{where}")
             elif j == 0:
-                ax.set_title(
-                    f"{PRETTIER_VARNAME.get(var_, var_)}{where}"
-                )
+                ax.set_title(f"{PRETTIER_VARNAME.get(var_, var_)}{where}")
             y = hoho_[var].to_numpy()
             p = pvals_[var].to_numpy()
             f = p < 0.05
-            
-            ax.bar(x, y - mean_pers, bottom=mean_pers, facecolor="none", edgecolor=color, linewidth=1, width=dq, alpha=0.9)
-            ax.bar(np.where(f, x, np.nan), np.where(f, y - mean_pers, np.nan), bottom=mean_pers, facecolor=color, edgecolor="white", linewidth=1, width=dq, alpha=0.9)
+
+            ax.bar(
+                x,
+                y - mean_pers,
+                bottom=mean_pers,
+                facecolor="none",
+                edgecolor=color,
+                linewidth=1,
+                width=dq,
+                alpha=0.9,
+            )
+            ax.bar(
+                np.where(f, x, np.nan),
+                np.where(f, y - mean_pers, np.nan),
+                bottom=mean_pers,
+                facecolor=color,
+                edgecolor="white",
+                linewidth=1,
+                width=dq,
+                alpha=0.9,
+            )
             ax.axhline(mean_pers, color=COLORS[3], ls="dashed", lw=1)
     fig.supylabel("Persistence [s/m]")
     axes[0, 0].set_ylim(0, 0.8)
@@ -1876,25 +1893,285 @@ def func_q(col, q):
     )
 
 
-def plot_relative_time(
+def _inner_common(
+    data_vars,
+    spell_of_jet,
+    axes,
+    i,
+    j,
+    n_col,
+    n_fig,
+    jet,
+    all_letters,
+    colors,
+    colors_cs,
+    one_ax_each,
+    only_one,
+):
+    data_var = data_vars[i]
+    row_index = i % n_col
+    col_index = (i // n_col) * 2 + j if one_ax_each else i // n_col
+    ax = axes[col_index, row_index]
+    i_letter = i
+    if one_ax_each:
+        i_letter = i_letter + n_fig * len(data_vars)
+    letter = all_letters[i_letter]
+    factor, title = common_title(data_var)
+    title = f"{letter}) {title}"
+    if j == 0 or only_one:
+        ax.set_title(title)
+    if one_ax_each and spell_of_jet == jet:
+        ax.spines[["left", "right", "top", "bottom"]].set_color(COLORS[2 - j])
+        ax.spines[["left", "right", "top", "bottom"]].set_linewidth(2)
+    return ax, factor, hex2color(colors[j]), hex2color(colors_cs[j]), one_ax_each
+
+
+def _prep_data_relative(
     props: pl.DataFrame,
     spells: pl.DataFrame,
+    season: pl.Series,
     data_vars: list[str],
+) -> tuple[pl.DataFrame]:
+    props_masked = spells.join(props, on="time").sort("spell", "jet", "relative_index")
+    aggs = {col: func_mean(col) for col in data_vars}
+    aggs = aggs | {"alive": pl.col("time").len()}
+    mean_ps = (
+        props_masked.group_by("relative_time", "jet")
+        .agg(**aggs)
+        .sort("relative_time", "jet")
+    )
+    aggs_ = {col: func_q(col, 0.05) for col in data_vars}
+    q05 = (
+        props_masked.group_by("relative_time", "jet")
+        .agg(**aggs_)
+        .sort("relative_time", "jet")
+    )
+    aggs_ = {col: func_q(col, 0.95) for col in data_vars}
+    q95 = (
+        props_masked.group_by("relative_time", "jet")
+        .agg(**aggs_)
+        .sort("relative_time", "jet")
+    )
+    means = props.group_by("jet", maintain_order=True).agg(**aggs)
+    alive_spells = (
+        props_masked.group_by("relative_index")
+        .agg(pl.col("spell").n_unique())
+        .sort("relative_index")["spell"]
+    )
+    return mean_ps, q05, q95, means, alive_spells
+
+
+def _plot_relative(
+    data: tuple[pl.DataFrame],
+    props_masked: pl.DataFrame,
+    data_vars: list[str],
+    case_studies_: int | None,
+    j: int,
+    jet: str,
+    this_inner_common: Callable,
+    show_alive: bool = False,
+    mode: Literal["spaghetti", "shading"] = "shading",
+):
+    mean_ps, q05, q95, means, alive_spells = data
+    to_plot = mean_ps.filter(pl.col("jet") == jet)
+    if case_studies_ is not None:
+        to_plot_cs = props_masked.filter(
+            pl.col("spell") == case_studies_, pl.col("jet") == jet
+        )
+        x_cs = to_plot_cs["relative_time"].dt.total_hours().to_numpy() / 24
+    else:
+        to_plot_cs = None
+    q05_ = q05.filter(pl.col("jet") == jet)
+    q95_ = q95.filter(pl.col("jet") == jet)
+    x = to_plot["relative_time"].dt.total_hours().to_numpy() / 24
+    for i, data_var in zip(range(len(data_vars)), data_vars):
+        ax, factor, color, color_cs, _ = this_inner_common(i=i, j=j, jet=jet)
+        if mode == "spaghetti":
+            for _, this_one in props_masked.group_by("spell"):
+                this_one = this_one.filter(pl.col("jet") == jet)
+                x_ = this_one["relative_time"].dt.total_hours().to_numpy() / 24
+                y = this_one[data_var] / factor
+                ax.plot(x_, y, color=color, lw=0.5, alpha=0.5)
+        elif mode == "shading":
+            ax.fill_between(
+                x,
+                q05_[data_var] / factor,
+                q95_[data_var] / factor,
+                color=color,
+                alpha=0.4,
+            )
+        ax.plot(x, to_plot[data_var] / factor, color=color, lw=2.5)
+        mean = means.filter(pl.col("jet") == jet)[data_var].item() / factor
+        ax.plot([x[0], x[-1]], [mean, mean], color=color, ls="dashed", lw=2)
+        if to_plot_cs is not None:
+            ax.plot(x_cs, to_plot_cs[data_var] / factor, color=color_cs, lw=1.5)
+        ax.yaxis.set_major_locator(MaxNLocator(4, integer=True))
+        ax.axvline(0, zorder=1, color="black", lw=2)
+        if show_alive:
+            alive_spells = alive_spells.to_numpy()
+            xlim = ax.get_xlim()
+            ylim = ax.get_ylim()
+            ybounds = [
+                ylim[0] - 0.05 * (ylim[1] - ylim[0]),
+                ylim[0] + 0.05 * (ylim[1] - ylim[0]),
+            ]
+            ax.pcolormesh(
+                x,
+                ybounds,
+                alive_spells[None, :-1],
+                zorder=-10,
+                cmap=colormaps.greys,
+                alpha=0.7,
+                vmin=0,
+            )
+            ax.set_xlim(*xlim)
+            ax.set_ylim(*ylim)
+    return ax
+
+
+def _prep_data_box(
+    props: pl.DataFrame,
+    spells: pl.DataFrame,
+    season: pl.Series,
+    data_vars: list[str],
+) -> tuple[np.ndarray]:
+    aggs = {col: func_mean(col) for col in data_vars}
+    means = props.group_by("jet", maintain_order=True).agg(**aggs)
+    
+    n_bootstraps = 1000
+    props_masked = spells.join(props, on="time").sort("spell", "relative_index", "jet")
+
+    arrs = (
+        props_masked.group_by(pl.col("relative_index") > 0, "jet")
+        .agg(
+            *[
+                pl.col(data_var).filter(pl.col(data_var).is_finite())
+                for data_var in data_vars
+            ]
+        )
+        .sort("relative_index", "jet")
+    )
+
+    times = create_bootstrapped_times(spells, season, n_bootstraps)
+    props_masked = times.join(props, on="time")
+    props_masked = (
+        props_masked.group_by("sample_index", pl.col("relative_index") > 0, "jet")
+        .agg(*[pl.col(data_var).median() for data_var in data_vars])
+        .sort("sample_index", "relative_index", "jet")
+    )
+    props_masked = props_masked.join(means, on="jet").select(
+        "sample_index", 
+        "relative_index",
+        "jet",
+        *[(pl.col(var) - pl.col(f"{var}_right")).abs() for var in data_vars]
+    )
+    pvals = props_masked.group_by(
+        "jet", pl.col("relative_index") > 0, maintain_order=True
+    ).agg(*[pl.col(data_var).rank().last() / (n_bootstraps + 1) for data_var in data_vars])
+    # pvals = pvals.with_columns(
+    #     [
+    #         pl.min_horizontal(pl.col(data_var), 1 - pl.col(data_var)) * 2
+    #         for data_var in data_vars
+    #     ]
+    # )
+    # medians = props_masked.group_by(
+    #     pl.col("relative_index") > 0, "jet", maintain_order=True
+    # ).agg([pl.col(data_var).last() for data_var in data_vars])
+    return arrs, pvals, means
+
+
+def _lighten(
+    colors: np.ndarray, 
+    ds: float = 0.4, 
+    dv: float = -0.2
+) -> np.ndarray:
+    n_colors = len(colors)
+    colors = rgb_to_hsv(colors[:, :3])
+    offset = np.asarray([0, ds, dv])[None, :] * np.asarray([-1, 0])[:, None]
+    colors = colors + offset[:, None, :]
+    colors = colors.transpose(1, 0, 2).reshape(2 * n_colors, 3)
+    colors = np.clip(colors, 0.01, 1)
+    colors = hsv_to_rgb(colors)
+    return colors
+
+
+def _plot_box(
+    data: tuple[pl.DataFrame],
+    props_masked: pl.DataFrame,
+    data_vars: list[str],
+    case_studies_: int | None,
+    j: int,
+    jet: str,
+    this_inner_common: Callable,
+):
+    arrs, pvals, means = data
+    to_plot = arrs.filter(pl.col("jet") == jet)
+    if case_studies_ is not None:
+        to_plot_cs = (
+            props_masked
+            .filter(
+                pl.col("spell") == case_studies_, pl.col("jet") == jet
+            )
+            .group_by(pl.col("relative_index") > 0)
+            .agg(*[pl.col(data_var).median() for data_var in data_vars])
+            .sort("relative_index")
+        )
+    else:
+        to_plot_cs = None
+    pvals = pvals.filter(pl.col("jet") == jet)
+    signif = 0.05
+    x = np.asarray([0, 1])
+    for i, data_var in zip(range(len(data_vars)), data_vars):
+        ax, factor, color, color_cs, one_ax_each = this_inner_common(i=i, j=j, jet=jet)
+        if one_ax_each:
+            width = 0.5
+        else:
+            width = 0.3
+            x = x + (1 - 2 * j) * width / 2
+        colors = _lighten(np.array([color]), 0.4, -0.2)
+        colors_cs = _lighten(np.array([color_cs]), 0.4, -0.2)
+        to_plot_ = to_plot.select(pl.col(data_var).list.eval(pl.element() / factor))
+        to_plot_ = list(to_plot_[data_var])
+        bplot = ax.boxplot(to_plot_, positions=x, widths=width, patch_artist=True, sym="")
+        for patch, color_, pval in zip(bplot["boxes"], colors, pvals[data_var]):
+            patch.set_facecolor(color_)
+            if pval > 1 - signif:
+                patch.set_linewidth(2)
+        for median in bplot["medians"]:
+            median.set_color("black")
+        for x_, median, pval in zip(x, bplot["medians"], pvals[data_var]):
+            if pval > 1 - signif:
+                ax.scatter(x_, median.get_ydata()[0], s=100, zorder=20, color="white", marker="+", lw=3)
+        
+        mean = means.filter(pl.col("jet") == jet)[data_var].item() / factor
+        ax.axhline(mean, color=color, ls="dashed", lw=2, zorder=-2)
+        if to_plot_cs is not None:
+            ax.scatter(x + width / 4, to_plot_cs[data_var] / factor, color="black", s=100, lw=3, zorder=30, marker="x")
+    return ax
+
+
+def _common_around_spells(
+    props: pl.DataFrame,
+    spells: pl.DataFrame,
+    season: pl.Series,
+    data_vars: list[str],
+    prep_data_func: Callable,
+    plot_func: Callable,
+    *,
     n_figs: int = 1,
     n_col: int = 2,
     n_row: int | None = None,
     col_width: float = 2.0,
     row_height: float = 1.7,
     min_alive: int = 10,
-    show_alive: bool = False,
-    mode: Literal["spaghetti", "shading"] = "shading",
     one_ax_each: bool = False,
     only_one: bool = False,
     filter_stj: bool = False,
     colors: dict | None = None,
-    case_studies: dict[str, int] | None = None, 
+    case_studies: dict[str, int] | None = None,
     days_before: int = 4,
-    title_base: str = "persistent lifecycles of the", 
+    title_base: str = "persistent lifecycles of the",
+    **kwargs,
 ) -> Figure:
     spells_of = spells["spell_of"].unique(maintain_order=True).to_list()
     if only_one:
@@ -1904,33 +2181,45 @@ def plot_relative_time(
     if n_row is None:
         n_row = int(ceil(len(data_vars) / n_col))
     if case_studies is None:
-        case_studies = {spell_of: None for spell_of in spells_of}
+        case_studies: dict = {spell_of: None for spell_of in spells_of}
     colors_cs = [COLORS_EXT[11], "darkviolet"]
     total_width = col_width * n_col * n_figs
     total_height = row_height * n_row
-    print(n_row)
     all_letters = ascii_lowercase + ascii_uppercase
     bigfig = plt.figure(figsize=(total_width, total_height), constrained_layout=True)
     subfigs = bigfig.subfigures(1, n_figs)
     if n_figs > 1:
-        all_axes = [subfigs[n_fig].subplots(n_row * (1 + int(one_ax_each)), n_col, sharex="all", squeeze=False) for n_fig in range(n_figs)]
+        all_axes = [
+            subfigs[n_fig].subplots(
+                n_row * (1 + int(one_ax_each)), n_col, sharex="all", squeeze=False
+            )
+            for n_fig in range(n_figs)
+        ]
     else:
-        all_axes = [subfigs.subplots(n_row * (1 + int(one_ax_each)), n_col, sharex="all", squeeze=False)]
+        all_axes = [
+            subfigs.subplots(
+                n_row * (1 + int(one_ax_each)), n_col, sharex="all", squeeze=False
+            )
+        ]
     for ia, ja in product(range(all_axes[0].shape[0]), range(all_axes[0].shape[1])):
         for n_fig in range(1, n_figs):
             all_axes[0][ia, ja].sharey(all_axes[n_fig][ia, ja])
     if not isinstance(subfigs, Iterable):
         subfigs = [subfigs]
-    
-    if filter_stj:
-        props = props.filter((pl.col("mean_lat") > 30) | (pl.col("jet") == "EDJ"))
-    for n_fig, spell_of, in enumerate(spells_of):
+
+    for (
+        n_fig,
+        spell_of,
+    ) in enumerate(spells_of):
         if "_" in spell_of:
             spell_of_jet, exp = spell_of.split("_")
             props_ = props.filter(pl.col("exp") == exp)
         else:
             spell_of_jet = spell_of
             props_ = props
+        if filter_stj and spell_of == "STJ":
+            times = props_.filter(pl.col("mean_lat") > 30).select("time")
+            props_ = times.join(props_, on="time")
         colors_ = colors[spell_of]
         case_studies_ = case_studies[spell_of]
         n_fig_ = n_fig % n_figs
@@ -1944,133 +2233,145 @@ def plot_relative_time(
             )
         else:
             spells_from_jet = extend_spells(
-                spells_from_jet, time_before=datetime.timedelta(days=days_before)
-                , time_after=datetime.timedelta(days=40)
+                spells_from_jet,
+                time_before=datetime.timedelta(days=days_before),
+                time_after=datetime.timedelta(days=40),
             )
-        props_masked = spells_from_jet.join(props_, on="time").sort(
-            "jet", "spell", "relative_index"
-        )
-        props_masked = props_masked.filter(
+        spells_from_jet = spells_from_jet.filter(
             pl.col("spell").n_unique().over("relative_index") > min_alive
         )
-        aggs = {col: func_mean(col) for col in data_vars}
-        aggs = aggs | {"alive": pl.col("time").len()}
-        mean_ps = (
-            props_masked
-            .group_by("relative_time", "jet")
-            .agg(**aggs)
-            .sort("relative_time", "jet")
+        data = prep_data_func(props_, spells_from_jet, season, data_vars)
+        props_masked = spells_from_jet.join(props_, on="time").sort("spell", "jet", "relative_index")
+        this_inner_common = partial(
+            _inner_common,
+            data_vars=data_vars,
+            spell_of_jet=spell_of_jet,
+            axes=axes,
+            n_col=n_col,
+            n_fig=n_fig,
+            all_letters=all_letters,
+            colors=colors_,
+            colors_cs=colors_cs,
+            one_ax_each=one_ax_each,
+            only_one=only_one,
         )
-        aggs_ = {col: func_q(col, 0.95) for col in data_vars}
-        q25 = (
-            props_masked
-            .group_by("relative_time", "jet")
-            .agg(**aggs_)
-            .sort("relative_time", "jet")
-        )
-        aggs_ = {col: func_q(col, 0.05) for col in data_vars}
-        q75 = (
-            props_masked
-            .group_by("relative_time", "jet")
-            .agg(**aggs_)
-            .sort("relative_time", "jet")
-        )
-        means = props_.group_by("jet", maintain_order=True).agg(**aggs)
-        if show_alive:
-            alive_spells = (
-                props_masked.group_by("relative_index")
-                .agg(pl.col("spell").n_unique())
-                .sort("relative_index")["spell"]
-                .to_numpy()
-            )
         for j, jet in enumerate(["STJ", "EDJ"]):
             if only_one and jet != spell_of_jet:
                 continue
-            to_plot = mean_ps.filter(pl.col("jet") == jet)
-            if case_studies_ is not None:
-                to_plot_cs = props_masked.filter(pl.col("spell") == case_studies_, pl.col("jet") == jet)
-                x_cs = to_plot_cs["relative_time"].dt.total_hours().to_numpy() / 24
-            else:
-                to_plot_cs = None
-            q25_ = q25.filter(pl.col("jet") == jet)
-            q75_ = q75.filter(pl.col("jet") == jet)
-            x = to_plot["relative_time"].dt.total_hours().to_numpy() / 24
-            for i, data_var in zip(range(len(data_vars)), data_vars):
-                row_index = i % n_col
-                col_index = (i // n_col) * 2 + j if one_ax_each else i // n_col
-                ax = axes[col_index, row_index]
-                if "-" in data_var:
-                    varname, where = data_var.split("-")
-                    where = f", {where}"
-                else:
-                    varname = data_var
-                    where = ""
-                factor = FACTORS.get(varname, 1)
-                if mode == "spaghetti":
-                    for _, this_one in props_masked.group_by("spell"):
-                        this_one = this_one.filter(pl.col("jet") == jet)
-                        x_ = this_one["relative_time"].dt.total_hours().to_numpy() / 24
-                        y = this_one[data_var] / factor
-                        ax.plot(x_, y, color=colors_[j], lw=0.5, alpha=0.5)
-                elif mode == "shading":
-                    ax.fill_between(
-                        x,
-                        q25_[data_var] / factor,
-                        q75_[data_var] / factor,
-                        color=colors_[j],
-                        alpha=0.4,
-                    )
-                ax.plot(x, to_plot[data_var] / factor, color=colors_[j], lw=2.5)
-                mean = means.filter(pl.col("jet") == jet)[data_var].item() / factor
-                ax.plot(
-                    [x[0], x[-1]], [mean, mean], color=colors_[j], ls="dashed", lw=2
-                )
-                if to_plot_cs is not None:
-                    ax.plot(x_cs, to_plot_cs[data_var] / factor, color=colors_cs[j], lw=1.5)
-                i_letter = i
-                if one_ax_each:
-                    i_letter = i_letter + n_fig * len(data_vars)
-                letter = all_letters[i_letter]
-                if j == 0 or only_one:
-                    factor_str = (
-                        ""
-                        if factor == 1
-                        else rf"${int(np.sign(factor))} \cdot 10^{int(np.log10(np.abs(factor)))} \cdot $"
-                    )
-                    full_title = rf"{letter}) {PRETTIER_VARNAME.get(varname, varname)}{where} [{factor_str}{UNITS.get(varname, '~')}]"
-                    ax.set_title(
-                        full_title
-                    )
-                ax.yaxis.set_major_locator(MaxNLocator(4, integer=True))
-                ax.axvline(0, zorder=1, color="black", lw=2)
-                if one_ax_each:
-                    if spell_of_jet == jet:
-                        ax.spines[["left", "right", "top", "bottom"]].set_color(COLORS[2 - j])
-                        ax.spines[["left", "right", "top", "bottom"]].set_linewidth(2)
-        for i, ax in enumerate(axes.ravel()):
-            if show_alive:
-                xlim = ax.get_xlim()
-                ylim = ax.get_ylim()
-                ybounds = [
-                    ylim[0] - 0.05 * (ylim[1] - ylim[0]),
-                    ylim[0] + 0.05 * (ylim[1] - ylim[0]),
-                ]
-                ax.pcolormesh(
-                    x,
-                    ybounds,
-                    alive_spells[None, :-1],
-                    zorder=-10,
-                    cmap=colormaps.greys,
-                    alpha=0.7,
-                    vmin=0,
-                )
-                ax.set_xlim(*xlim)
-                ax.set_ylim(*ylim)
-        fig.suptitle(
-            f"{props_masked['spell'].n_unique()} {title_base}  {spell_of_jet}"
-        )
-        fig.supxlabel("Relative time around onset [days]")
+            plot_func(
+                data,
+                props_masked,
+                data_vars,
+                case_studies_,
+                j,
+                jet,
+                this_inner_common=this_inner_common,
+            )
+        fig.suptitle(f"{props_masked['spell'].n_unique()} {title_base}  {spell_of_jet}")
     return bigfig
+
+
+def plot_relative_time(
+    props: pl.DataFrame,
+    spells: pl.DataFrame,
+    season: pl.Series,
+    data_vars: list[str],
+    *,
+    n_figs: int = 1,
+    n_col: int = 2,
+    n_row: int | None = None,
+    col_width: float = 2.0,
+    row_height: float = 1.7,
+    min_alive: int = 10,
+    show_alive: bool = False,
+    mode: Literal["spaghetti", "shading"] = "shading",
+    one_ax_each: bool = False,
+    only_one: bool = False,
+    filter_stj: bool = False,
+    colors: dict | None = None,
+    case_studies: dict[str, int] | None = None,
+    days_before: int = 4,
+    title_base: str = "persistent lifecycles of the",
+) -> Figure:
+    fig = _common_around_spells(
+        props,
+        spells,
+        season,
+        data_vars,
+        _prep_data_relative,
+        _plot_relative,
+        n_figs=n_figs,
+        n_col=n_col,
+        n_row=n_row,
+        col_width=col_width,
+        row_height=row_height,
+        min_alive=min_alive,
+        one_ax_each=one_ax_each,
+        only_one=only_one,
+        filter_stj=filter_stj,
+        colors=colors,
+        case_studies=case_studies,
+        days_before=days_before,
+        title_base=title_base,
+        show_alive=show_alive,
+        mode=mode,
+    )
+    for subfig in fig.subfigs:
+        subfig.supxlabel("Relative time around onset [days]")
+    return fig
+
+
+def plot_box_relative(
+    props: pl.DataFrame,
+    spells: pl.DataFrame,
+    season,
+    data_vars: list[str],
+    n_figs: int = 1,
+    n_col: int = 2,
+    n_row: int | None = None,
+    col_width: float = 2.0,
+    row_height: float = 1.7,
+    one_ax_each: bool = False,
+    only_one: bool = False,
+    filter_stj: bool = False,
+    colors: dict | None = None,
+    case_studies: dict[str, int] | None = None,
+    days_before: int = 4,
+    title_base: str = "persistent lifecycles of the",
+) -> Figure:
+    fig = _common_around_spells(
+        props,
+        spells,
+        season,
+        data_vars,
+        _prep_data_box,
+        _plot_box,
+        n_figs=n_figs,
+        n_col=n_col,
+        n_row=n_row,
+        col_width=col_width,
+        row_height=row_height,
+        min_alive=0,
+        one_ax_each=one_ax_each,
+        only_one=only_one,
+        filter_stj=filter_stj,
+        colors=colors,
+        case_studies=case_studies,
+        days_before=days_before,
+        title_base=title_base,
+    )
+    labels = [
+        "Before \n onset",
+        "During \n lifecycle",
+    ]
+    if one_ax_each:
+        n_row = n_row * 2
+    for subfig in fig.subfigs:
+        for i, ax in enumerate(subfig.axes):
+            if i // n_row < n_col - 1:
+                continue
+            ax.set_xticks([0, 1], labels=labels)
+    return fig
 
 
 def plot_interp(
@@ -2085,7 +2386,7 @@ def plot_interp(
     alpha: float = 0.05,
     transpose: bool = False,
     handle_pvals: Literal["hide", "hatch"] = "hide",
-    quivers: dict | None = None
+    quivers: dict | None = None,
 ) -> Figure:
     if quivers is None:
         quivers = {}

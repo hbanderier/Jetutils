@@ -28,6 +28,8 @@ from .definitions import (
     get_index_columns, squarify,
 )
 
+SAMPLE_DIMS = ["forecast_init", "number", "member", "time", "cluster", "megatime"]
+
 
 def to_netcdf(da: xr.Dataset | xr.DataArray, path: Path | str, **kwargs):
     """
@@ -231,7 +233,7 @@ def determine_sample_dims(da: xr.DataArray) -> dict:
     dict
         Dictionary whose keys are dimension names and values are the corresponding indices.
     """
-    included = ["member", "time", "megatime"]
+    included = SAMPLE_DIMS
     return {key: da[key].to_index() for key in da.dims if key in included}
 
 
@@ -249,7 +251,7 @@ def determine_feature_dims(da: xr.DataArray) -> dict:
     dict
         Dictionary whose keys are dimension names and values are the corresponding indices.
     """
-    excluded = ["member", "time", "cluster", "megatime"]
+    excluded = SAMPLE_DIMS
     return {key: da[key].to_index() for key in da.dims if key not in excluded}
 
 
