@@ -405,12 +405,14 @@ def standardize(da, unify_dtypes: bool = True, do_chunk: bool = False):
     if "time" in da.dims:
         inityear = da["time"].dt.year.values[0]
         if inityear < 1800:
+            initmonth = da["time"].dt.month.values[0]
+            initmonth = str(initmonth).zfill(2)
             new_time_range = pd.date_range(
-                f"{inityear + 1968}0101",
+                f"{inityear + 1968}{initmonth}01",
                 end=None,
                 freq="6h",
                 inclusive="left",
-                periods=da.time.shape[0],
+                periods=da.time.shape[0] + 1,
             )
             da = da.assign_coords(time=new_time_range)
     if (da.lon.max() > 180) and (da.lon.min() >= 0):
