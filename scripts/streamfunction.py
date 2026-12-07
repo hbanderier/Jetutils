@@ -6,7 +6,7 @@ from skyborn.windspharm import VectorWind
 from tqdm import trange
 
 from jetutils.data import standardize
-from jetutils.definitions import DATADIR
+from jetutils.definitions import DATADIR, RADIUS, degcos
 
 RUNS = ["ctrl", "dobl"]
 MY_PATH = Path(f"{DATADIR}/to_ubelix")
@@ -33,20 +33,41 @@ for run in RUNS:
             concat_dim="time",
         )
         ds = standardize(ds)
-        ds["lev"] = ds["lev"] / 100
+
+        factor = 2 * np.pi * RADIUS * degcos(ds.lat) / 9.81
+
+        # ds["lev"] = ds["lev"] / 100
         year_filter = ds.time.dt.year == year + 1968
         to_concat = []
         for month in range(1, 13):
             month_filter = ds.time.dt.month == month
-            ds_ = ds.sel(time=year_filter & month_filter)[["u", "v"]].load().sortby("time")
+            ds_ = (
+                ds.sel(time=year_filter & month_filter)[["u", "v"]]
+                .load()
+                .sortby("time")
+            )
             ds_ = ds_.transpose("lat", "lon", ...)
-            da_stream = VectorWind(ds_["u"], ds_["v"]).streamfunction().astype(np.float32)
+            da_stream = (
+                VectorWind(ds_["u"], ds_["v"])
+                .divergentcomponent()[1]
+                .astype(np.float32)
+            )
             da_stream = (
                 ds_["v"]
                 .rename("stream")
                 .copy(data=da_stream)
-                .sel(lat=slice(-10, 50), lev=500)
-                .transpose("time", "lat", "lon")
             )
+            to_concat_2 = []
+            for l in da_stream.lev.values[1:]:
+                mh = (
+                    da_stream
+                    .sel(lev=slice(0, l), lat=slice(-20, 60))
+                    .integrate("lev")
+                    .transpose("time", "lat", "lon")
+                    .assign_coords(lev=l)
+                ) * factor
+                to_concat_2.append(mh)
+            da_stream = xr.concat(to_concat_2, dim="lev").transpose("time", "lev", "lat", "lon")
+            da_stream["lev"] = da_stream["lev"] / 100
             to_concat.append(da_stream)
         xr.concat(to_concat, dim="time").sortby("time").to_netcdf(ofile)
