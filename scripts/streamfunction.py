@@ -46,7 +46,7 @@ for run in RUNS:
                 .load()
                 .sortby("time")
             )
-            ds_ = ds_.transpose("lat", "lon", ...)
+            ds_ = ds_.transpose("lat", "lon", ...).isel(lat=slice(None, None, -1))
             da_stream = (
                 VectorWind(ds_["u"], ds_["v"])
                 .divergentcomponent()[1]
@@ -56,6 +56,7 @@ for run in RUNS:
                 ds_["v"]
                 .rename("stream")
                 .copy(data=da_stream)
+                .isel(lat=slice(None, None, -1))
             )
             to_concat_2 = []
             for l in da_stream.lev.values[1:]:
@@ -63,7 +64,6 @@ for run in RUNS:
                     da_stream
                     .sel(lev=slice(0, l), lat=slice(-20, 60))
                     .integrate("lev")
-                    .transpose("time", "lat", "lon")
                     .assign_coords(lev=l)
                 ) * factor
                 to_concat_2.append(mh)
