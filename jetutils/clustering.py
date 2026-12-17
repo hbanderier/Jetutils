@@ -1,39 +1,35 @@
-# coding: utf-8
-from typing import Tuple, Mapping
-
 import logging
+from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
 import xarray as xr
-from tqdm import tqdm
 from dask.array import Array as DaArray
-import scipy.linalg as linalg
+from scipy import linalg
 from scipy.optimize import minimize
-
-from sklearn.decomposition import PCA
-from sklearn.cluster import KMeans
 from simpsom_dask.simpsom import Simpsom
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from tqdm import tqdm
 
-from .definitions import (
-    save_pickle,
-    load_pickle,
-    degcos,
-    labels_to_mask,
-    normalize,
-    revert_normalize,
-    compute,
-)
-
-from .stats import compute_autocorrs
 from .data import (
-    coarsen_da,
     DataHandler,
+    coarsen_da,
     determine_feature_dims,
-    open_dataarray,
     determine_sample_dims,
+    open_dataarray,
     to_netcdf,
 )
+from .definitions import (
+    compute,
+    degcos,
+    labels_to_mask,
+    load_pickle,
+    normalize,
+    revert_normalize,
+    save_pickle,
+)
+from .stats import compute_autocorrs
 
 RAW_REALSPACE: int = 0
 RAW_PCSPACE: int = 1
@@ -319,7 +315,7 @@ class Experiment(object):
         to_netcdf(norm_da, norm_path)
         return norm_da
 
-    def prepare_for_clustering(self) -> Tuple[np.ndarray | DaArray, xr.DataArray]:
+    def prepare_for_clustering(self) -> tuple[np.ndarray | DaArray, xr.DataArray]:
         """
         Normalizes and reshapes original data into a form ready for transformation and / or clustering tasks
 
@@ -392,7 +388,7 @@ class Experiment(object):
         self,
         X: np.ndarray | DaArray,
         n_pcas: int | None = None,
-        compute: bool = False,
+        compute_flag: bool = False,
     ) -> np.ndarray:
         """
         Potentially fits `PCA` object on this object's own data, and transforms input data with trained `PCA` object.
@@ -421,7 +417,7 @@ class Experiment(object):
         pca_path = self.compute_pcas(n_pcas)
         pca_results = load_pickle(pca_path)
         X = pca_results.transform(X)[:, :n_pcas]
-        if not compute:
+        if not compute_flag:
             return X
         X = compute(X, progress_flag=True)
         np.save(transformed_file, X)
@@ -431,7 +427,7 @@ class Experiment(object):
         self,
         X: np.ndarray | DaArray,
         n_pcas: int | None = None,
-        compute: bool = False,
+        compute_flag: bool = False,
     ) -> np.ndarray:
         """
         Performs inverse PCA transform on `X`, based on PCA trained on this object's data.
@@ -459,7 +455,7 @@ class Experiment(object):
         diff_n_pcas = pca_results.n_components - X.shape[1]
         X = np.pad(X, [[0, 0], [0, diff_n_pcas]])
         X = pca_results.inverse_transform(X)
-        if not compute:
+        if not compute_flag:
             return X
         return compute(X, progress_flag=True)
 
@@ -499,14 +495,13 @@ class Experiment(object):
             `centers` transformed back to a `DataArray` in the same space as this object's data.
         """        
         feature_dims = self.data_handler.get_feature_dims()
-        extra_dims = self.data_handler.get_extra_dims()
         n_pcas_tentative = centers.shape[1]
         pca_path = self._pca_file(n_pcas_tentative)
         if pca_path is not None:
             centers = self.pca_inverse_transform(
-                centers, n_pcas_tentative, compute=True
+                centers, n_pcas_tentative, compute_flag=True
             )
-        centers = centers_realspace(centers, feature_dims, extra_dims)
+        centers = centers_realspace(centers, feature_dims)
         norm_path = self.path.joinpath("norm.nc")
         norm_da = open_dataarray(norm_path.as_posix())
         if "time" in norm_da.dims:
@@ -519,7 +514,7 @@ class Experiment(object):
         labels: np.ndarray,
         return_type: int = RAW_REALSPACE,
         X: np.ndarray | None = None,
-    ) -> Tuple[xr.DataArray, xr.DataArray]:
+    ) -> tuple[xr.DataArray, xr.DataArray]:
         """
         All the clustering methods are responsible for producing their centers, potentially in in pca space and their labels in sample space. This function handles the rest. Potentially transforms `centers`, and turns both `centers` and `labels` into `DataArray`s with appropriate coordinates inferred from the original data.
         
@@ -598,7 +593,7 @@ class Experiment(object):
         weigh_grams: bool = False,
         return_type: int = RAW_REALSPACE,
         force: bool = False,
-    ) -> Tuple[xr.DataArray, xr.DataArray]:
+    ) -> tuple[xr.DataArray, xr.DataArray]:
         """
         Performs K-means clustering by wrapping the scikit-learn KMeans object, pre- and post-processing this object's data. Stores the underlying trained scikit-learn KMeans object.
         If a fitting KMeans object is already stored, use it instead unless `force=True`
@@ -682,7 +677,7 @@ class Experiment(object):
         force: bool = False,
         train_kwargs: dict | None = None,
         **kwargs,
-    ) -> Tuple[Simpsom, xr.DataArray, np.ndarray]:
+    ) -> tuple[Simpsom, xr.DataArray, np.ndarray]:
         """
         Performs SOM clustering by wrapping the Simpsom object, pre- and post-processing this object's data. Stores the underlying trained object.
         If a fitting Simpsom object is already stored, use it instead unless `force=True`
@@ -796,7 +791,7 @@ class Experiment(object):
         PBC: bool = True,
         activation_distance: str = "euclidean",
         return_type: int = RAW_REALSPACE,
-    ) -> Tuple[Simpsom, xr.DataArray, np.ndarray]:
+    ) -> tuple[Simpsom, xr.DataArray, np.ndarray]:
         """
         Projects this object's data onto a SOM trained by another `Experiment`.
 
@@ -957,7 +952,7 @@ class Experiment(object):
         lag_max: int = 90,
         type_: int = 1,
         return_realspace: bool = False,
-    ) -> Tuple[Path, dict]:
+    ) -> None | tuple[Path, dict]:
         """
         Compute Optimally Persistent Patters. Deprecated and probably broken.
 
@@ -974,7 +969,7 @@ class Experiment(object):
 
         Returns
         -------
-        Tuple[Path, dict]
+        tuple[Path, dict]
             _description_
 
         Raises
@@ -1010,7 +1005,7 @@ class Experiment(object):
         n_pcas: int,
         type: int = 1,
         return_type: int = RAW_REALSPACE,
-    ) -> Tuple[xr.DataArray, xr.DataArray]:
+    ) -> tuple[xr.DataArray, xr.DataArray]:
         """
         Cluster on type T1, type T2 or both types of Optimally Persistent Patterns. Deprecated and probably broken.
 
@@ -1027,7 +1022,7 @@ class Experiment(object):
 
         Returns
         -------
-        Tuple[xr.DataArray, xr.DataArray]
+        tuple[xr.DataArray, xr.DataArray]
             _description_
         """
         X, _ = self.prepare_for_clustering()

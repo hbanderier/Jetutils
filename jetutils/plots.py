@@ -1,4 +1,3 @@
-# coding: utf-8
 import datetime
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial, wraps
@@ -29,10 +28,11 @@ from matplotlib.colors import (
     Colormap,
     LinearSegmentedColormap,
     ListedColormap,
+    hex2color,
     hsv_to_rgb,
     rgb_to_hsv,
     to_hex,
-    to_rgb, hex2color,
+    to_rgb,
 )
 from matplotlib.dates import DateFormatter, MonthLocator
 from matplotlib.figure import Figure, SubFigure

@@ -1,4 +1,3 @@
-# coding: utf-8
 """
 This file contains commonly used definitions of paths and compute options, gotten from the file `$HOME/.jetutils.ini` if it exists, otherwise guessed.
 
@@ -11,12 +10,13 @@ import datetime
 import os
 import pickle as pkl
 import time
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from importlib import resources as impresources
 from itertools import groupby, product
 from multiprocessing import Pool
 from pathlib import Path
-from typing import Any, Callable, ClassVar, Dict, Iterable, Optional, Sequence
+from typing import Any, ClassVar, Optional
 
 import numpy as np
 import pandas as pd
@@ -1189,13 +1189,13 @@ def do_rle_fill_hole(
         If `hole_size` is specified as a `datetime.timedelta` but there is no `"time"`, or `"time"` is in `group_by`.
     """
     if isinstance(group_by, str | pl.Expr):
-        group_by = [group_by]
+        group_by: list = [group_by]
     to_drop: list[str] = []
     if not group_by:
-        group_by = []
+        group_by: list = []
         group_by.extend(get_index_columns(df, ["member", "cluster"]))
 
-    if not group_by:
+    if len(group_by) == 0:
         df = df.with_columns(dummy=1)
         group_by.append("dummy")
         to_drop.append("dummy")
@@ -1418,7 +1418,7 @@ class Timer:
     "elapsed time: 5.3s"
     ```
     """
-    timers: ClassVar[Dict[str, float]] = {}
+    timers: ClassVar[dict[str, float]] = {}
     name: Optional[str] = None
     text: str = "Elapsed time: {:0.4f} seconds"
     logger: Optional[Callable[[str], None]] = print

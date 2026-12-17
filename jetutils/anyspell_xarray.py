@@ -1,56 +1,56 @@
-# coding: utf-8
-from typing import Tuple, Mapping, Literal, Callable, Sequence
+import datetime
+import warnings
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from itertools import product
 from multiprocessing import get_context
 from multiprocessing import set_start_method as set_mp_start_method
 from pathlib import Path
-import warnings
-import datetime
+from typing import Literal
 
 import numpy as np
 import pandas as pd
 import polars as pl
 import xarray as xr
 from numba import njit
-from tqdm import tqdm, trange
+from scipy.cluster.hierarchy import cut_tree, linkage
 from scipy.spatial.distance import squareform
-from scipy.cluster.hierarchy import linkage, cut_tree
-from sklearn.metrics import pairwise_distances
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.inspection import permutation_importance
-from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
-    roc_auc_score,
-    f1_score,
     balanced_accuracy_score,
     brier_score_loss,
+    f1_score,
+    pairwise_distances,
+    roc_auc_score,
 )
-from sklearn.linear_model import LogisticRegression
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.model_selection import train_test_split
+from tqdm import tqdm, trange
 
-from .definitions import (
-    DEFAULT_VALUES,
-    YEARS,
-    N_WORKERS,
-    RESULTS,
-    compute,
-    do_rle_fill_hole,
-    load_pickle,
-    save_pickle,
-    get_runs_fill_holes,
-    xarray_to_polars,
-    polars_to_xarray,
-    get_index_columns,
-    extract_season_from_df,
-)
 from .data import (
-    find_spot,
-    get_land_mask,
-    extract_season,
     DataHandler,
     compute_anomalies_ds,
+    extract_season,
+    find_spot,
+    get_land_mask,
     open_dataarray,
     to_netcdf,
+)
+from .definitions import (
+    DEFAULT_VALUES,
+    N_WORKERS,
+    RESULTS,
+    YEARS,
+    compute,
+    do_rle_fill_hole,
+    extract_season_from_df,
+    get_index_columns,
+    get_runs_fill_holes,
+    load_pickle,
+    polars_to_xarray,
+    save_pickle,
+    xarray_to_polars,
 )
 
 set_mp_start_method("spawn", force=True)
@@ -158,7 +158,7 @@ def spells_from_da(  # TODO: remove, get_spells is the new cool kid
     time_before: np.timedelta64 = np.timedelta64(0, "D"),
     time_after: np.timedelta64 = np.timedelta64(0, "D"),
     output_type: Literal["arr"] | Literal["list"] | Literal["both"] = "arr",
-) -> xr.DataArray | Tuple[list[np.ndarray]]:
+) -> xr.DataArray | tuple[list[np.ndarray]]:
     dt = pd.Timedelta(da.time.values[1] - da.time.values[0])
     months = np.unique(da.time.dt.month.values)
     months = [str(months[0]).zfill(2), str(min(12, months[-1] + 1)).zfill(2)]
@@ -1100,9 +1100,9 @@ def predict_all(
 
                 mybooster.save_raw = myfun
             try:
-                from fasttreeshap import TreeExplainer, Explainer
+                from fasttreeshap import Explainer, TreeExplainer
             except ModuleNotFoundError:
-                from shap import TreeExplainer, Explainer
+                from shap import Explainer, TreeExplainer
             shap_explainer = TreeExplainer if type_ == "rf" else Explainer
             shap_ = shap_explainer(model)(X, y, check_additivity=False)
             raw_shap[indexer_str] = shap_

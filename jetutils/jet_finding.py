@@ -1,12 +1,8 @@
-# coding: utf-8
-"""
-This probably too big module contains all the utilities relative to jet extraction from 2D fields, jet tracking, jet categorization and jet properties. All of the functions are wrapped by the convenience class `JetFindingExperiment`.
-"""
-from numpy.typing import NDArray
 import datetime
+from collections.abc import Callable, Sequence
 from itertools import product
 from pathlib import Path
-from typing import Literal, Sequence, Callable
+from typing import Literal
 
 import numpy as np
 import polars as pl
@@ -14,45 +10,50 @@ import polars_ds as pds
 import polars_st as st
 import rustworkx as rx
 import xarray as xr
-from scipy.ndimage import gaussian_filter
-from scipy.interpolate import splev, splprep
+from numpy.typing import NDArray
 from polars import DataFrame, Expr, Series
 from polars.exceptions import ColumnNotFoundError
+from scipy.interpolate import splev, splprep
 from scipy.linalg import sqrtm
+from scipy.ndimage import gaussian_filter
 from sklearn.mixture import GaussianMixture
-from tqdm import tqdm, trange
+from tqdm import tqdm
 
 from .anyspell import get_spells
 from .data import (
     DataHandler,
+    average_jet_categories,
     coarsen_da,
     compute_extreme_climatology,
     open_da,
     open_dataarray,
     smooth,
+    standardize,
+    standardize_polars_dtypes,
     to_netcdf,
-    standardize_polars_dtypes, 
-    standardize, average_jet_categories
 )
 from .definitions import (
     N_WORKERS,
     RADIUS,
+    circular_mean,
     compute,
     do_rle,
     explode_rle,
     extract_season_from_df,
     get_index_columns,
     iterate_over_year_maybe_member,
+    polars_to_xarray,
     squarify,
     to_expr,
+    weighted_mean_pl,
     xarray_to_polars,
-    polars_to_xarray,
-    circular_mean,
-    weighted_mean_pl
 )
 from .derived_quantities import compute_norm_derivative
 from .geospatial import (
+    bias_correct,
     compute_alignment,
+    create_bias_correction,
+    create_jet_relative_dataset,
     detect_contours,
     detect_contours_lonlat,
     diff_exp,
@@ -60,12 +61,9 @@ from .geospatial import (
     haversine,
     jet_integral_haversine,
     join_wrapper,
-    sort_by_index_then_difflon,
-    sort_by_index_then_newindex, 
     nearest_mapping,
-    create_jet_relative_dataset, 
-    bias_correct,
-    create_bias_correction,
+    sort_by_index_then_difflon,
+    sort_by_index_then_newindex,
 )
 
 

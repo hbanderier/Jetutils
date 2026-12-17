@@ -1,11 +1,9 @@
-# coding: utf-8
-from polars.testing.parametric.strategies.data import data
 import warnings
-from os.path import commonpath
-
-from typing import Optional, Literal, Callable
+from collections.abc import Callable
 from itertools import product
+from os.path import commonpath
 from pathlib import Path
+from typing import Literal, Optional
 
 import numpy as np
 import pandas as pd
@@ -16,16 +14,16 @@ import xarray as xr
 from tqdm import tqdm
 
 from .definitions import (
-    TIMERANGE,
-    DEFAULT_VARNAME,
     DATADIR,
-    YEARS,
     SEASONS,
-    get_region,
-    save_pickle,
-    load_pickle,
+    TIMERANGE,
+    YEARS,
     compute,
-    get_index_columns, squarify,
+    get_index_columns,
+    get_region,
+    load_pickle,
+    save_pickle,
+    squarify,
 )
 
 SAMPLE_DIMS = ["forecast_init", "number", "member", "time", "cluster", "megatime"]

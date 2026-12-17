@@ -1,28 +1,28 @@
-# coding: utf-8
-from typing import Mapping, Literal, Callable, Sequence
+import datetime
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from multiprocessing import set_start_method as set_mp_start_method
-import datetime
+from typing import Literal
 
 import numpy as np
 import polars as pl
-from polars import DataFrame, Series, Expr
-import xarray as xr
-import polars_ds as pds
 import polars.selectors as cs
+import polars_ds as pds
+import xarray as xr
+from polars import DataFrame
+from scipy.cluster.hierarchy import cut_tree, linkage
 from scipy.spatial.distance import squareform
-from scipy.cluster.hierarchy import linkage, cut_tree
-from sklearn.metrics import pairwise_distances
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.inspection import permutation_importance
-from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.metrics import (
-    roc_auc_score,
-    f1_score,
     balanced_accuracy_score,
     brier_score_loss,
+    f1_score,
+    pairwise_distances,
+    roc_auc_score,
 )
-from sklearn.linear_model import LogisticRegression, LinearRegression
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.model_selection import train_test_split
 from tqdm import tqdm
 
 try:
@@ -34,11 +34,11 @@ except ModuleNotFoundError:
     xgboost_avail = False
 
 try:
-    from fasttreeshap import TreeExplainer, Explainer
+    from fasttreeshap import Explainer, TreeExplainer
     shap_avail = True
 except ModuleNotFoundError:
     try:
-        from shap import TreeExplainer, Explainer
+        from shap import Explainer, TreeExplainer
         shap_avail = True
         print("Fallback to base shap")
     except ModuleNotFoundError:
@@ -46,30 +46,27 @@ except ModuleNotFoundError:
         shap_avail = False
 
 
-from .definitions import (
-    DEFAULT_VALUES,
-    YEARS,
-    N_WORKERS,
-    RESULTS,
-    compute,
-    do_rle_fill_hole,
-    load_pickle,
-    save_pickle,
-    xarray_to_polars,
-    polars_to_xarray,
-    get_index_columns,
-    extract_season_from_df,
-    gb_index,
-    explode_rle, squarify, Timer,
-)
 from .data import (
+    DataHandler,
     compute_anomalies_pl,
+    extract_season,
     find_spot,
     get_land_mask,
-    extract_season,
-    DataHandler,
     open_dataarray,
     to_netcdf,
+)
+from .definitions import (
+    DEFAULT_VALUES,
+    N_WORKERS,
+    compute,
+    do_rle_fill_hole,
+    explode_rle,
+    extract_season_from_df,
+    gb_index,
+    get_index_columns,
+    polars_to_xarray,
+    squarify,
+    xarray_to_polars,
 )
 
 set_mp_start_method("spawn", force=True)

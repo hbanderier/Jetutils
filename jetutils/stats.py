@@ -1,9 +1,8 @@
-# coding: utf-8
 import pickle as pkl
 from functools import partial
 from multiprocessing import Pool
 from pathlib import Path
-from typing import Tuple, Union
+from typing import Union
 
 import numpy as np
 import polars as pl
@@ -106,7 +105,7 @@ def bs_times_with_jet_ID(
     return bs_times
 
 
-def cdf(timeseries: Union[xr.DataArray, np.ndarray]) -> Tuple[np.ndarray, np.ndarray]:
+def cdf(timeseries: Union[xr.DataArray, np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
     """Computes the cumulative distribution function of a 1D DataArray
 
     Args:
@@ -313,7 +312,7 @@ def field_significance(
     take_from: np.ndarray | xr.DataArray,
     n_sel: int = 100,
     q: float = 0.02,
-) -> Tuple[xr.DataArray, xr.DataArray]:
+) -> tuple[xr.DataArray, xr.DataArray]:
     n_sam = to_test.shape[0]
     indices = np.random.rand(n_sel, take_from.shape[0]).argpartition(n_sam, axis=1)[
         :, :n_sam
@@ -383,7 +382,7 @@ def one_ks_cumsum(
 
 
 def one_ks_searchsorted(
-    b: np.ndarray, a: np.ndarray, q: float = 0.02, n_sam: int = None
+    b: np.ndarray, a: np.ndarray, q: float = 0.02, n_sam: int | None = None
 ):
     if n_sam is None:
         n_sam = len(a)
@@ -405,7 +404,7 @@ def field_significance_v2(
     method: str = "cumsum",
     processes: int = N_WORKERS,
     chunksize: int = 2,
-) -> Tuple[xr.DataArray, xr.DataArray]:
+) -> tuple[xr.DataArray, xr.DataArray]:
     # Cumsum implementation is slightly less robust (tie problem) but so much faster
     nocorr = np.zeros((take_from.shape[1:]), dtype=int)
     fdrcorr = np.zeros((take_from.shape[1:]), dtype=int)
@@ -433,7 +432,7 @@ def field_significance_v2(
     return nocorr, fdrcorr
 
 
-def common_OR(i: int, spell_of: str) -> Tuple[pl.Expr]:
+def common_OR(i: int, spell_of: str) -> tuple[pl.Expr]:
     spell_c = pl.col(f"reg{i}")
     jet_c = pl.col(f"spell_{spell_of}")
     yesyes = (spell_c & jet_c).sum()

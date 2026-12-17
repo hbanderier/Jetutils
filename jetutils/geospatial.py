@@ -1,13 +1,11 @@
-from jetutils.anyspell import extend_spells, extend_spells_jet_ID
 import datetime
-from scipy.stats import ttest_ind_from_stats
-from jetutils.stats import create_bootstrapped_times, bs_times_with_jet_ID
-from pathlib import Path
 import warnings
-from itertools import product
-from typing import Literal, Callable
-from multiprocessing import get_context
+from collections.abc import Callable
 from functools import reduce
+from itertools import product
+from multiprocessing import get_context
+from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import polars as pl
@@ -16,26 +14,29 @@ import polars_st as st
 import xarray as xr
 from contourpy import contour_generator
 from polars import DataFrame, Expr, Series
+from scipy.stats import ttest_ind_from_stats
 from tqdm import tqdm
 
+from jetutils.anyspell import extend_spells, extend_spells_jet_ID
+from jetutils.stats import bs_times_with_jet_ID, create_bootstrapped_times
+
+from .data import (
+    average_jet_categories,
+    standardize_polars_dtypes,
+)
 from .definitions import (
+    FACTORS_UNITS,
     JJADOYS,
     RADIUS,
+    circular_mean,
+    compute,
     get_index_columns,
     iterate_over_year_maybe_member,
     map_maybe_parallel,
-    to_expr,
-    xarray_to_polars,
-    compute,
-    circular_mean,
-    weighted_mean_pl,
     polars_to_xarray,
-    FACTORS_UNITS,
-)
-from .data import (
-    standardize_polars_dtypes,
-    compute_anomalies_pl,
-    average_jet_categories,
+    to_expr,
+    weighted_mean_pl,
+    xarray_to_polars,
 )
 
 

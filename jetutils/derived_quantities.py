@@ -1,8 +1,9 @@
-from numpy.typing import NDArray
-import numpy as np
 import dask.array as darr
+import numpy as np
 import xarray as xr
-from jetutils.definitions import RADIUS, OMEGA, degcos, degsin
+from numpy.typing import NDArray
+
+from jetutils.definitions import OMEGA, RADIUS, degcos, degsin
 
 
 def convolve_dask(in1, in2, mode="full", method="fft", axes=None):
@@ -38,8 +39,8 @@ def convolve_dask(in1, in2, mode="full", method="fft", axes=None):
     ValueError
         _description_
     """
-    from scipy.signal import fftconvolve, oaconvolve
     from scipy.ndimage import convolve
+    from scipy.signal import fftconvolve, oaconvolve
     from scipy.signal._signaltools import _init_freq_conv_axes
 
     in1 = darr.asarray(in1)
